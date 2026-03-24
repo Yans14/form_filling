@@ -1,0 +1,80 @@
+{
+  "template_id": "layout_test_ma_llm_schema",
+  "template_name": "test ma llm schema",
+  "version": "layout",
+  "source_docx": "test_ma_llm_schema.docx",
+  "source_json": "test_ma_llm_schema.json",
+  "generated_at": "2026-03-24T15:17:49.681384+00:00",
+  "metadata_source": "llm",
+  "token_texts": [
+    "[Buyer Name]",
+    "[Seller Name]",
+    "[Signing Date]",
+    "[Delaware/France]"
+  ],
+  "placeholders": [
+    {
+      "token_text": "[Buyer Name]",
+      "label": "Buyer Name",
+      "key": "buyer_name",
+      "description": "Specify the legal name of the Buyer entity participating in the M&A transaction, as recognized in binding agreements.",
+      "input_mode": "fill",
+      "kind": "party",
+      "options": [],
+      "required": true,
+      "format_rule": "",
+      "extraction_hint": "Refer to correspondence or documents identifying the Buyer party in the transaction.",
+      "value": "",
+      "found": false,
+      "confidence": 0
+    },
+    {
+      "token_text": "[Seller Name]",
+      "label": "Seller Name",
+      "key": "seller_name",
+      "description": "Specify the legal name of the Seller entity involved in the transaction, to be used in all contractual references.",
+      "input_mode": "fill",
+      "kind": "party",
+      "options": [],
+      "required": true,
+      "format_rule": "",
+      "extraction_hint": "Refer to correspondence or documents identifying the Seller party in the transaction.",
+      "value": "",
+      "found": false,
+      "confidence": 0
+    },
+    {
+      "token_text": "[Signing Date]",
+      "label": "Signing Date",
+      "key": "signing_date",
+      "description": "Provide the exact date on which the agreement or document is executed by the parties, representing the effective signing date.",
+      "input_mode": "fill",
+      "kind": "date",
+      "options": [],
+      "required": true,
+      "format_rule": "YYYY-MM-DD or local equivalent format",
+      "extraction_hint": "Locate the date of signature mentioned in related communications or official documents.",
+      "value": "",
+      "found": false,
+      "confidence": 0
+    },
+    {
+      "token_text": "[Delaware/France]",
+      "label": "Delaware/France",
+      "key": "delaware_france",
+      "description": "Select the governing law jurisdiction applicable to this agreement, choosing between Delaware law or France law as approved drafting options.",
+      "input_mode": "choose",
+      "kind": "enum",
+      "options": [
+        "Delaware",
+        "France"
+      ],
+      "required": true,
+      "format_rule": "",
+      "extraction_hint": "Identify references indicating the prescribed governing law jurisdiction from the inbound correspondence or instructions.",
+      "value": "",
+      "found": false,
+      "confidence": 0
+    }
+  ]
+}

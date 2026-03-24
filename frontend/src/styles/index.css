@@ -1,0 +1,48 @@
+@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    @apply bg-paper-50 font-sans text-ink-950 antialiased;
+    background-image:
+      radial-gradient(circle at top left, rgba(158, 109, 45, 0.1), transparent 24rem),
+      radial-gradient(circle at bottom right, rgba(19, 32, 50, 0.07), transparent 28rem),
+      linear-gradient(180deg, #f7f2e8 0%, #f5f1e8 45%, #efe8dd 100%);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(19, 32, 50, 0.18) transparent;
+  }
+}
+
+@layer components {
+  .shell-card {
+    @apply rounded-[28px] border border-white/70 bg-white/75 shadow-shell backdrop-blur;
+  }
+
+  .panel-card {
+    @apply rounded-3xl border border-white/60 bg-white/85 shadow-card backdrop-blur;
+  }
+
+  .section-label {
+    @apply font-mono text-[0.65rem] uppercase tracking-[0.24em] text-ink-700/70;
+  }
+
+  .micro-pill {
+    @apply inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-[0.67rem] uppercase tracking-[0.14em];
+  }
+}

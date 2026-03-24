@@ -1,0 +1,413 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard | M&A Legal Template Fill{% endblock %}
+
+{% block body %}
+<main class="page-shell">
+  <section class="hero">
+    <div class="topbar">
+      <div class="stack">
+        <span class="eyebrow">Role-based internal workspace</span>
+        <h1>M&amp;A legal drafting with controlled template logic.</h1>
+        <p>
+          Approved company DOCX templates, extraction evidence per field, versioned draft generation,
+          and an internal follow-up loop for unresolved deal inputs.
+        </p>
+      </div>
+
+      <div class="topbar-meta">
+        <span class="pill">{{ user.role }}</span>
+        <span>{{ user.name }}</span>
+        <form action="/session" method="post">
+          <input type="hidden" name="intent" value="logout" />
+          <button class="ghost" type="submit">Sign out</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="metric-row">
+      <div class="metric">
+        <div class="eyebrow">Templates</div>
+        <strong>{{ templates | length }}</strong>
+        <span>Approved and draft company versions.</span>
+      </div>
+      <div class="metric">
+        <div class="eyebrow">Published</div>
+        <strong>{{ published_templates | length }}</strong>
+        <span>Templates available to lawyers.</span>
+      </div>
+      <div class="metric">
+        <div class="eyebrow">Matters</div>
+        <strong>{{ matters | length }}</strong>
+        <span>Tracked workspaces with email and draft history.</span>
+      </div>
+    </div>
+  </section>
+
+  {% if notice %}
+    <div class="notice">{{ notice }}</div>
+  {% endif %}
+  {% if error %}
+    <div class="error-banner">{{ error }}</div>
+  {% endif %}
+
+  {% if user.role == "admin" %}
+    <section class="card stack">
+      <div>
+        <span class="eyebrow">Layout Registry</span>
+        <h2>Templates are loaded from the `layout/` folder and JSON is generated only when missing.</h2>
+      </div>
+
+      <div class="form-grid">
+        <div class="list-item">
+          <div class="eyebrow">Folder</div>
+          <strong class="monospace">{{ layout_directory }}</strong>
+        </div>
+        <div class="list-item">
+          <div class="eyebrow">DOCX Templates</div>
+          <strong>{{ layout_status.docx_count }}</strong>
+        </div>
+        <div class="list-item">
+          <div class="eyebrow">JSON Schemas</div>
+          <strong>{{ layout_status.json_count }}</strong>
+        </div>
+      </div>
+
+      <div class="subtle">
+        Put `.docx` legal templates into the `layout/` folder. On startup, the app checks whether each template already has a matching `.json` schema. If the JSON exists, it is reused. If it is missing, the app extracts placeholders with `python-docx`, asks the LLM to describe them, and writes the schema once.
+      </div>
+    </section>
+
+    <div class="grid two">
+      <section class="card stack">
+        <div>
+          <span class="eyebrow">Layout Templates</span>
+          <h2>Template register</h2>
+        </div>
+        <div class="list-row">
+          {% if not templates %}
+            <div class="list-item">No `.docx` templates found in the layout folder.</div>
+          {% else %}
+            {% for template in templates %}
+              <a class="list-item {% if selected_template and selected_template.id == template.id %}selected{% endif %}" href="/?template_id={{ template.id }}">
+                <header>
+                  <div>
+                    <div class="eyebrow">{{ template.version }}</div>
+                    <strong>{{ template.name }}</strong>
+                  </div>
+                  <span class="{{ status_class(template.status) }}">{{ template.status }}</span>
+                </header>
+                <div class="template-meta">
+                  <span>{{ template.placeholders | length }} placeholders</span>
+                  <span>{{ template.token_texts | length }} detected tokens</span>
+                  <span>{{ template.metadata_source }}</span>
+                </div>
+              </a>
+            {% endfor %}
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="card stack">
+        {% if selected_template %}
+          <div class="stack">
+            <div class="template-meta">
+              <span class="{{ status_class(selected_template.status) }}">{{ selected_template.status }}</span>
+              <span>{{ selected_template.name }}</span>
+              <span>{{ selected_template.version }}</span>
+            </div>
+            <h2>Generated schema</h2>
+            <div class="action-row">
+              <a class="button secondary" href="/layout-files/{{ selected_template.id }}/docx">Download source DOCX</a>
+              <a class="button secondary" href="/layout-files/{{ selected_template.id }}/json">Download JSON schema</a>
+            </div>
+          </div>
+
+          <div class="stack">
+            {% for placeholder in selected_template.placeholders %}
+              <section class="placeholder-card stack">
+                <header>
+                  <div>
+                    <div class="eyebrow">Detected token</div>
+                    <strong class="monospace">{{ placeholder.token_text }}</strong>
+                  </div>
+                  <span class="pill {% if placeholder.input_mode == 'choose' %}warning{% else %}success{% endif %}">
+                    {{ placeholder.input_mode }}
+                  </span>
+                </header>
+
+                <div class="form-grid">
+                  <div>
+                    <div class="eyebrow">Label</div>
+                    <strong>{{ placeholder.label }}</strong>
+                  </div>
+                  <div>
+                    <div class="eyebrow">Key</div>
+                    <strong class="monospace">{{ placeholder.key }}</strong>
+                  </div>
+                  <div>
+                    <div class="eyebrow">Kind</div>
+                    <strong>{{ placeholder.kind }}</strong>
+                  </div>
+                  <div>
+                    <div class="eyebrow">Required</div>
+                    <strong>{% if placeholder.required %}yes{% else %}no{% endif %}</strong>
+                  </div>
+                </div>
+
+                <div class="stack">
+                  <div>
+                    <div class="eyebrow">Description</div>
+                    <div>{{ placeholder.description }}</div>
+                  </div>
+                  <div>
+                    <div class="eyebrow">Extraction hint</div>
+                    <div>{{ placeholder.extraction_hint }}</div>
+                  </div>
+                  {% if placeholder.options %}
+                    <div>
+                      <div class="eyebrow">Options</div>
+                      <div>{{ placeholder.options | join(", ") }}</div>
+                    </div>
+                  {% endif %}
+                </div>
+              </section>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="subtle">
+            Select a template from the register to review the generated JSON schema and placeholder descriptions.
+          </div>
+        {% endif %}
+      </section>
+    </div>
+  {% else %}
+    <section class="card stack">
+      <div>
+        <span class="eyebrow">Matter Intake</span>
+        <h2>Create a new workspace from an inbound email.</h2>
+      </div>
+
+      <form class="stack" action="/matters" method="post">
+        <div class="form-grid">
+          <label>
+            Matter name
+            <input name="name" placeholder="Project Juniper NDA" required />
+          </label>
+          <label>
+            Published template
+            <select name="template_version_id" required>
+              <option value="">Select a template</option>
+              {% for template in published_templates %}
+                <option value="{{ template.id }}">{{ template.name }} · {{ template.version }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <label>
+          Source email
+          <textarea name="source_email" placeholder="Paste the inbound deal email here. Attachments are out of scope in v1." required></textarea>
+        </label>
+        <button type="submit" {% if not published_templates %}disabled{% endif %}>Create matter workspace</button>
+      </form>
+    </section>
+
+    <div class="grid two">
+      <section class="card stack">
+        <div>
+          <span class="eyebrow">Matters</span>
+          <h2>Active workspaces</h2>
+        </div>
+        <div class="list-row">
+          {% if not matters %}
+            <div class="list-item">No matters yet.</div>
+          {% else %}
+            {% for matter in matters %}
+              <a class="list-item {% if selected_matter and selected_matter.id == matter.id %}selected{% endif %}" href="/?matter_id={{ matter.id }}">
+                <header>
+                  <div>
+                    <div class="eyebrow">{{ matter.created_at[:10] }}</div>
+                    <strong>{{ matter.name }}</strong>
+                  </div>
+                  <span class="pill">{{ matter.current_fields | length }} fields</span>
+                </header>
+                <div class="matter-meta">
+                  <span>{% if matter.follow_up_email %}Follow-up drafted{% else %}No follow-up yet{% endif %}</span>
+                </div>
+              </a>
+            {% endfor %}
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="card stack">
+        {% if selected_matter and selected_matter_template %}
+          <div class="stack">
+            <div class="matter-meta">
+              <span class="pill">{{ selected_matter_template.name }}</span>
+              <span>{{ selected_matter_template.version }}</span>
+              <span>Updated {{ selected_matter.updated_at[:10] }}</span>
+            </div>
+            <h2>{{ selected_matter.name }}</h2>
+          </div>
+
+          <div class="action-row">
+            <form action="/matters/{{ selected_matter.id }}/extract" method="post">
+              <button type="submit">Run extraction</button>
+            </form>
+            <form action="/matters/{{ selected_matter.id }}/drafts" method="post">
+              <input type="hidden" name="status" value="preview" />
+              <button class="secondary" type="submit">Generate preview draft</button>
+            </form>
+            <form action="/matters/{{ selected_matter.id }}/drafts" method="post">
+              <input type="hidden" name="status" value="final" />
+              <button type="submit">Generate final draft</button>
+            </form>
+            <form action="/matters/{{ selected_matter.id }}/follow-up" method="post">
+              <button class="ghost" type="submit">Draft internal follow-up email</button>
+            </form>
+          </div>
+
+          <section class="stack">
+            <div>
+              <span class="eyebrow">Source email</span>
+              <h3>Evidence source</h3>
+            </div>
+            <pre>{{ selected_matter_email }}</pre>
+          </section>
+
+          <form class="stack" action="/matters/{{ selected_matter.id }}/fields" method="post">
+            <div>
+              <span class="eyebrow">Field review</span>
+              <h3>Confirm, override, and normalize each required value.</h3>
+            </div>
+
+            <div class="field-grid">
+              {% for row in matter_field_rows %}
+                <section class="field-item stack">
+                  <header>
+                    <div>
+                      <strong>{{ row.placeholder.label }}</strong>
+                      <div class="eyebrow monospace">{{ row.placeholder.key }}</div>
+                    </div>
+                    <span class="{{ status_class(row.field.status) }}">{{ row.field.status }}</span>
+                  </header>
+
+                  <div class="field-meta">
+                    <span>{{ row.placeholder.kind }}</span>
+                    <span>{{ row.placeholder.input_mode }}</span>
+                    <span>{% if row.placeholder.required %}required{% else %}optional{% endif %}</span>
+                    <span>found {% if row.field.found %}yes{% else %}no{% endif %}</span>
+                    <span>confidence {{ row.field.confidence }}%</span>
+                  </div>
+
+                  <div class="subtle">{{ row.placeholder.description }}</div>
+
+                  {% if row.placeholder.input_mode == "choose" %}
+                    <label>
+                      Value
+                      <select name="value::{{ row.placeholder.key }}">
+                        <option value="">Select an option</option>
+                        {% for option in row.placeholder.options %}
+                          <option value="{{ option }}" {% if row.field.value == option %}selected{% endif %}>{{ option }}</option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                  {% else %}
+                    <label>
+                      Value
+                      <input name="value::{{ row.placeholder.key }}" value="{{ row.field.value }}" placeholder="Enter {{ row.placeholder.label | lower }}" />
+                    </label>
+                  {% endif %}
+
+                  <div class="form-grid">
+                    <label>
+                      Confirm status
+                      <select name="status::{{ row.placeholder.key }}">
+                        {% for option in ["filled", "confirmed", "manual_override", "missing", "ambiguous"] %}
+                          <option value="{{ option }}" {% if row.field.status == option %}selected{% endif %}>{{ option }}</option>
+                        {% endfor %}
+                      </select>
+                    </label>
+                    <label>
+                      Notes
+                      <input name="notes::{{ row.placeholder.key }}" value="{{ row.field.notes }}" placeholder="Optional review note" />
+                    </label>
+                  </div>
+
+                  <label>
+                    Evidence quote
+                    <textarea name="evidence::{{ row.placeholder.key }}">{{ row.field.evidence_quote }}</textarea>
+                  </label>
+                </section>
+              {% endfor %}
+            </div>
+            <button type="submit">Save field decisions</button>
+          </form>
+
+          {% if selected_matter.follow_up_email %}
+            <section class="stack">
+              <div>
+                <span class="eyebrow">Follow-up email draft</span>
+                <h3>Internal request for missing details</h3>
+              </div>
+              <pre>{{ selected_matter.follow_up_email }}</pre>
+            </section>
+          {% endif %}
+
+          <section class="stack">
+            <div>
+              <span class="eyebrow">Generated drafts</span>
+              <h3>Version history</h3>
+            </div>
+            <div class="list-row">
+              {% if not matter_drafts %}
+                <div class="draft-item">No draft versions yet.</div>
+              {% else %}
+                {% for draft in matter_drafts %}
+                  <div class="draft-item">
+                    <header>
+                      <div>
+                        <div class="eyebrow">{{ draft.created_at[:19] }}</div>
+                        <strong>{{ draft.filename }}</strong>
+                      </div>
+                      <span class="{{ status_class(draft.status) }}">{{ draft.status }}</span>
+                    </header>
+                    <div class="action-row">
+                      <a class="button secondary" href="/download/{{ draft.docx_blob_id }}">Download draft</a>
+                    </div>
+                  </div>
+                {% endfor %}
+              {% endif %}
+            </div>
+          </section>
+
+          <section class="stack">
+            <div>
+              <span class="eyebrow">Audit trail</span>
+              <h3>Tracked matter events</h3>
+            </div>
+            <div class="list-row">
+              {% if not matter_audits %}
+                <div class="audit-item">No audit entries yet.</div>
+              {% else %}
+                {% for audit in matter_audits %}
+                  <div class="audit-item">
+                    <strong>{{ audit.event_type }}</strong>
+                    <div class="tiny subtle">{{ audit.created_at[:19] }}</div>
+                  </div>
+                {% endfor %}
+              {% endif %}
+            </div>
+          </section>
+        {% else %}
+          <div class="subtle">
+            Select a matter to run extraction, confirm fields, generate preview and final DOCX drafts,
+            and prepare an internal follow-up email for unresolved inputs.
+          </div>
+        {% endif %}
+      </section>
+    </div>
+  {% endif %}
+</main>
+{% endblock %}

@@ -1,0 +1,96 @@
+{
+  "template_id": "layout_test_ma_term_sheet",
+  "template_name": "test ma term sheet",
+  "version": "layout",
+  "source_docx": "test_ma_term_sheet.docx",
+  "source_json": "test_ma_term_sheet.json",
+  "generated_at": "2026-03-24T14:39:31.232362+00:00",
+  "metadata_source": "heuristic_fallback",
+  "token_texts": [
+    "[Buyer Name]",
+    "[Seller Name]",
+    "[Signing Date]",
+    "[Purchase Price]",
+    "[Delaware/France]"
+  ],
+  "placeholders": [
+    {
+      "token_text": "[Buyer Name]",
+      "label": "Buyer Name",
+      "key": "buyer_name",
+      "description": "Provide the value for Buyer Name.",
+      "input_mode": "fill",
+      "kind": "party",
+      "options": [],
+      "required": true,
+      "format_rule": "",
+      "extraction_hint": "Look in the inbound email for references that identify Buyer Name.",
+      "value": "",
+      "found": false,
+      "confidence": 0
+    },
+    {
+      "token_text": "[Seller Name]",
+      "label": "Seller Name",
+      "key": "seller_name",
+      "description": "Provide the value for Seller Name.",
+      "input_mode": "fill",
+      "kind": "party",
+      "options": [],
+      "required": true,
+      "format_rule": "",
+      "extraction_hint": "Look in the inbound email for references that identify Seller Name.",
+      "value": "",
+      "found": false,
+      "confidence": 0
+    },
+    {
+      "token_text": "[Signing Date]",
+      "label": "Signing Date",
+      "key": "signing_date",
+      "description": "Provide the value for Signing Date.",
+      "input_mode": "fill",
+      "kind": "date",
+      "options": [],
+      "required": true,
+      "format_rule": "",
+      "extraction_hint": "Look in the inbound email for references that identify Signing Date.",
+      "value": "",
+      "found": false,
+      "confidence": 0
+    },
+    {
+      "token_text": "[Purchase Price]",
+      "label": "Purchase Price",
+      "key": "purchase_price",
+      "description": "Provide the value for Purchase Price.",
+      "input_mode": "fill",
+      "kind": "currency",
+      "options": [],
+      "required": true,
+      "format_rule": "",
+      "extraction_hint": "Look in the inbound email for references that identify Purchase Price.",
+      "value": "",
+      "found": false,
+      "confidence": 0
+    },
+    {
+      "token_text": "[Delaware/France]",
+      "label": "Delaware/France",
+      "key": "delaware_france",
+      "description": "Select one of the approved drafting options for Delaware/France.",
+      "input_mode": "choose",
+      "kind": "enum",
+      "options": [
+        "Delaware",
+        "France"
+      ],
+      "required": true,
+      "format_rule": "",
+      "extraction_hint": "Look in the inbound email for references that identify Delaware/France.",
+      "value": "",
+      "found": false,
+      "confidence": 0
+    }
+  ]
+}

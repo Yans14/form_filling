@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Sign In | M&A Legal Template Fill{% endblock %}
+
+{% block body %}
+<main class="login-shell">
+  <section class="login-card">
+    <div class="stack">
+      <span class="eyebrow">Python Internal App</span>
+      <h1>Matter intake, template control, and audit-safe draft generation.</h1>
+      <p>
+        Sign in as an internal role to manage approved company DOCX templates or run an M&amp;A matter
+        from inbound email through draft generation and follow-up drafting.
+      </p>
+    </div>
+
+    {% if notice %}
+      <div class="notice">{{ notice }}</div>
+    {% endif %}
+
+    <div class="login-grid">
+      {% for candidate in users %}
+        <form class="login-user" action="/session" method="post">
+          <div class="stack">
+            <div class="eyebrow">{{ candidate.role }}</div>
+            <h2>{{ candidate.name }}</h2>
+            <div class="subtle">{{ candidate.email }}</div>
+          </div>
+          <input type="hidden" name="user_id" value="{{ candidate.id }}" />
+          <button type="submit">Sign in as {{ candidate.role }}</button>
+        </form>
+      {% endfor %}
+    </div>
+  </section>
+</main>
+{% endblock %}

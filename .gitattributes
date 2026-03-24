@@ -1,0 +1,5 @@
+* text=auto
+*.docx binary
+*.sqlite binary
+*.sqlite3 binary
+*.db binary
