@@ -39,9 +39,20 @@ PLACEHOLDERS = [
         "key": "governing_law",
         "label": "Governing law",
         "kind": "enum",
+        "input_mode": "choose",
         "required": True,
         "options": ["Delaware", "France"],
         "token_text": "[Delaware/France]",
+    },
+    {
+        "key": "limit_currency_amount",
+        "label": "Limit Currency and Amount",
+        "kind": "currency",
+        "input_mode": "choose_fill",
+        "fill_label": "Amount",
+        "required": True,
+        "options": ["SGD", "USD"],
+        "token_text": "[SGD]/[USD]/[xxx]",
     },
 ]
 
@@ -55,7 +66,7 @@ class ExtractionTests(unittest.TestCase):
         The parties expect Delaware law to govern.
         """
 
-        result = extract_fields_from_email(email_text=email, placeholders=PLACEHOLDERS)
+        result = extract_fields_from_email(email_text=email, placeholders=PLACEHOLDERS[:4])
 
         by_key = {field["key"]: field for field in result["fields"]}
         self.assertEqual(by_key["buyer_name"]["value"], "Acme Holdings Ltd")
@@ -63,6 +74,17 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(by_key["seller_name"]["value"], "Beta SAS")
         self.assertEqual(by_key["seller_name"]["confidence"], 61)
         self.assertEqual(by_key["governing_law"]["value"], "Delaware")
+        self.assertEqual(result["unresolved_keys"], [])
+
+    def test_choose_fill_currency_placeholder_extracts_option_and_amount(self) -> None:
+        email = "The facility limit should be USD 25,000,000 and reflected in the offer letter."
+
+        result = extract_fields_from_email(email_text=email, placeholders=[PLACEHOLDERS[-1]])
+
+        field = result["fields"][0]
+        self.assertEqual(field["value"], "USD 25,000,000")
+        self.assertTrue(field["found"])
+        self.assertEqual(field["status"], "filled")
         self.assertEqual(result["unresolved_keys"], [])
 
     def test_follow_up_and_finalization_block_unresolved_required_fields(self) -> None:

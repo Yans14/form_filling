@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import io
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from docx import Document
@@ -75,17 +77,74 @@ class ApiWorkflowTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
 
         templates = {item["id"]: item for item in response.json()["templates"]}
-        self.assertEqual(templates["layout_nda_template"]["schema_status"], "ready")
+        self.assertEqual(templates["layout_nda_template"]["schema_status"], "review_required")
+        self.assertEqual(templates["layout_nda_template"]["review_status"], "draft_detected")
         self.assertEqual(templates["layout_nda_template"]["placeholder_count"], 4)
+        self.assertTrue(templates["layout_nda_template"]["groups"])
+        self.assertTrue(templates["layout_nda_template"]["fields"])
         self.assertEqual(templates["layout_broken_template"]["schema_status"], "invalid_json")
         self.assertTrue(templates["layout_broken_template"]["error"])
 
+    def test_admin_can_save_and_approve_reviewed_schema(self) -> None:
+        self._login("user-admin")
+        templates = self.client.get("/api/layout/templates").json()["templates"]
+        template_payload = next(item for item in templates if item["id"] == "layout_nda_template")
+
+        patched = self.client.patch(
+            f"/api/layout/templates/{template_payload['id']}/schema",
+            json={
+                "template_name": "Reviewed NDA Template",
+                "groups": template_payload["groups"],
+                "fields": [
+                    {
+                        **field,
+                        "label": "Buyer Entity",
+                    }
+                    if field["key"] == "buyer_name"
+                    else field
+                    for field in template_payload["fields"]
+                ],
+            },
+        )
+        self.assertEqual(patched.status_code, 200)
+        self.assertEqual(patched.json()["template"]["name"], "Reviewed NDA Template")
+        buyer_field = next(field for field in patched.json()["template"]["fields"] if field["key"] == "buyer_name")
+        self.assertEqual(buyer_field["label"], "Buyer Entity")
+
+        approved = self.client.post(f"/api/layout/templates/{template_payload['id']}/approve")
+        self.assertEqual(approved.status_code, 200)
+        self.assertEqual(approved.json()["template"]["review_status"], "approved")
+
+    def test_lawyer_cannot_create_matter_from_unapproved_template(self) -> None:
+        self._login("user-lawyer")
+        blocked = self.client.post(
+            "/api/matters",
+            json={
+                "name": "Blocked Matter",
+                "template_version_id": "layout_nda_template",
+                "source_email": "Buyer: Acme Holdings Ltd",
+            },
+        )
+        self.assertEqual(blocked.status_code, 400)
+        self.assertIn("approved template", blocked.json()["detail"].lower())
+
     def test_matter_workflow_records_ordered_history_and_blocks_final_until_resolved(self) -> None:
+        self._login("user-admin")
+
+        templates = self.client.get("/api/layout/templates").json()["templates"]
+        template_payload = next(item for item in templates if item["id"] == "layout_nda_template")
+        template_id = template_payload["id"]
+        self.assertEqual(template_payload["review_status"], "draft_detected")
+        approve = self.client.post(f"/api/layout/templates/{template_id}/approve")
+        self.assertEqual(approve.status_code, 200)
+        self.assertEqual(approve.json()["template"]["review_status"], "approved")
+
+        self.client.post("/api/session/logout")
         self._login("user-lawyer")
 
         templates = self.client.get("/api/layout/templates").json()["templates"]
-        template_payload = next(item for item in templates if item["schema_status"] == "ready")
-        template_id = template_payload["id"]
+        template_payload = next(item for item in templates if item["id"] == template_id)
+        self.assertEqual(template_payload["schema_status"], "ready")
         law_placeholder = next(item for item in template_payload["placeholders"] if item["input_mode"] == "choose")
         law_key = law_placeholder["key"]
         law_label = law_placeholder["label"]
@@ -95,6 +154,20 @@ class ApiWorkflowTests(unittest.TestCase):
             "Signing date: March 4, 2026\n"
             "Please prepare the first pass."
         )
+
+        self.client.post("/api/session/logout")
+        self._login("user-lawyer")
+
+        blocked = self.client.post(
+            "/api/matters",
+            json={
+                "name": "Blocked Matter",
+                "template_version_id": "layout_broken_template",
+                "source_email": email,
+            },
+        )
+        self.assertEqual(blocked.status_code, 400)
+        self.assertIn("approved template", blocked.json()["detail"].lower())
 
         created = self.client.post(
             "/api/matters",
@@ -118,6 +191,17 @@ class ApiWorkflowTests(unittest.TestCase):
         follow_up = self.client.post(f"/api/matters/{matter_id}/follow-up")
         self.assertEqual(follow_up.status_code, 200)
         self.assertIn(law_label, follow_up.json()["follow_up_email"])
+
+        tracked = self.client.post(f"/api/matters/{matter_id}/drafts", json={"status": "tracked"})
+        self.assertEqual(tracked.status_code, 200)
+        tracked_draft = tracked.json()["drafts"][0]
+        self.assertEqual(tracked_draft["status"], "tracked")
+
+        tracked_blob = self.client.get(f"/download/{tracked_draft['docx_blob_id']}")
+        self.assertEqual(tracked_blob.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(tracked_blob.content), "r") as archive:
+            document_xml = archive.read("word/document.xml").decode("utf-8")
+        self.assertIn("<w:delText>", document_xml)
 
         blocked_final = self.client.post(f"/api/matters/{matter_id}/drafts", json={"status": "final"})
         self.assertEqual(blocked_final.status_code, 400)
@@ -152,6 +236,7 @@ class ApiWorkflowTests(unittest.TestCase):
                 "source_email",
                 "extraction_run",
                 "follow_up_email",
+                "tracked_changes_generated",
                 "field_update",
                 "draft_generated",
                 "final_export",

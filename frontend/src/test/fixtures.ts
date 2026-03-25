@@ -23,6 +23,8 @@ export const readyTemplate: LayoutTemplateSummary = {
   id: "layout_stock_purchase",
   name: "Stock Purchase Agreement",
   version: "layout",
+  schema_version: 2,
+  review_status: "approved",
   docx_path: "/tmp/stock_purchase.docx",
   json_path: "/tmp/stock_purchase.json",
   schema_status: "ready",
@@ -30,7 +32,48 @@ export const readyTemplate: LayoutTemplateSummary = {
   updated_at: "2026-03-24T10:00:00+00:00",
   metadata_source: "llm",
   error: "",
-  placeholders: [
+  groups: [
+    {
+      id: "group_root",
+      label: "Template Root",
+      kind: "section",
+      description: "Root layout group.",
+      parent_group_id: null,
+      order: 0,
+      field_keys: [],
+      child_group_ids: ["group_parties", "group_terms"],
+      source_candidate_ids: [],
+      source_locations: [],
+      clause_preview: "",
+    },
+    {
+      id: "group_parties",
+      label: "Parties",
+      kind: "clause",
+      description: "Party-level inputs.",
+      parent_group_id: "group_root",
+      order: 1,
+      field_keys: ["buyer_name"],
+      child_group_ids: [],
+      source_candidate_ids: [],
+      source_locations: [],
+      clause_preview: "Buyer: [Buyer Name]",
+    },
+    {
+      id: "group_terms",
+      label: "Commercial Terms",
+      kind: "clause_builder",
+      description: "Core economic and governing-law decisions.",
+      parent_group_id: "group_root",
+      order: 2,
+      field_keys: ["governing_law", "purchase_price"],
+      child_group_ids: [],
+      source_candidate_ids: [],
+      source_locations: [],
+      clause_preview: "Governing law: [Delaware/France]\nPurchase price: [Purchase Price]",
+    },
+  ],
+  fields: [
     {
       key: "buyer_name",
       label: "Buyer Name",
@@ -38,6 +81,7 @@ export const readyTemplate: LayoutTemplateSummary = {
       input_mode: "fill",
       kind: "party",
       options: [],
+      group_id: "group_parties",
     },
     {
       key: "governing_law",
@@ -46,6 +90,7 @@ export const readyTemplate: LayoutTemplateSummary = {
       input_mode: "choose",
       kind: "enum",
       options: ["Delaware", "France"],
+      group_id: "group_terms",
     },
     {
       key: "purchase_price",
@@ -54,14 +99,19 @@ export const readyTemplate: LayoutTemplateSummary = {
       input_mode: "fill",
       kind: "currency",
       options: [],
+      group_id: "group_terms",
     },
   ],
+  placeholders: [],
 };
+readyTemplate.placeholders = readyTemplate.fields;
 
 export const invalidTemplate: LayoutTemplateSummary = {
   id: "layout_invalid",
   name: "Broken Template",
   version: "layout",
+  schema_version: 2,
+  review_status: "invalid",
   docx_path: "/tmp/broken.docx",
   json_path: "/tmp/broken.json",
   schema_status: "invalid_json",
@@ -69,6 +119,8 @@ export const invalidTemplate: LayoutTemplateSummary = {
   updated_at: "2026-03-24T11:00:00+00:00",
   metadata_source: "unknown",
   error: "Invalid JSON document.",
+  groups: [],
+  fields: [],
   placeholders: [],
 };
 
@@ -106,6 +158,7 @@ export const matterDetail: MatterDetailResponse = {
       {
         key: "buyer_name",
         value: "Cedar Buyer LLC",
+        value_payload: {},
         found: true,
         confidence: 95,
         status: "confirmed",
@@ -115,6 +168,7 @@ export const matterDetail: MatterDetailResponse = {
       {
         key: "governing_law",
         value: "Delaware",
+        value_payload: {},
         found: false,
         confidence: 70,
         status: "ambiguous",
@@ -124,6 +178,7 @@ export const matterDetail: MatterDetailResponse = {
       {
         key: "purchase_price",
         value: "",
+        value_payload: {},
         found: false,
         confidence: 0,
         status: "missing",
@@ -138,6 +193,7 @@ export const matterDetail: MatterDetailResponse = {
     {
       key: "buyer_name",
       value: "Cedar Buyer LLC",
+      value_payload: {},
       found: true,
       confidence: 95,
       status: "confirmed",
@@ -147,6 +203,7 @@ export const matterDetail: MatterDetailResponse = {
     {
       key: "governing_law",
       value: "Delaware",
+      value_payload: {},
       found: false,
       confidence: 70,
       status: "ambiguous",
@@ -156,6 +213,7 @@ export const matterDetail: MatterDetailResponse = {
     {
       key: "purchase_price",
       value: "",
+      value_payload: {},
       found: false,
       confidence: 0,
       status: "missing",

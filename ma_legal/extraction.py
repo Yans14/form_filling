@@ -26,10 +26,159 @@ def title_case(value: str) -> str:
     )
 
 
+def _bool_from_value(value: str | bool | None) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    normalized = collapse_whitespace(str(value or "")).lower()
+    if normalized in {"true", "yes", "on", "1", "enabled", "include"}:
+        return True
+    if normalized in {"false", "no", "off", "0", "disabled", "omit", "exclude"}:
+        return False
+    return None
+
+
+def normalize_value_payload(placeholder: dict, value: str, value_payload: dict | None = None) -> dict:
+    payload = dict(value_payload or {})
+    input_mode = placeholder.get("input_mode")
+    normalized = collapse_whitespace(value)
+    if input_mode == "toggle":
+        enabled = _bool_from_value(payload.get("enabled"))
+        if enabled is None:
+            enabled = _bool_from_value(normalized)
+        return {"enabled": bool(enabled) if enabled is not None else False}
+    if input_mode == "party_list":
+        parties = payload.get("parties")
+        if not isinstance(parties, list):
+            names = [item.strip() for item in re.split(r"[;\n]+", normalized) if item.strip()]
+            parties = [{"legal_name": title_case(name)} for name in names]
+        else:
+            parties = [
+                {"legal_name": title_case(str(item.get("legal_name") or "").strip())}
+                for item in parties
+                if str(item.get("legal_name") or "").strip()
+            ]
+        return {"parties": parties}
+    if input_mode == "choose_fill":
+        option = str(payload.get("option") or "").strip()
+        fill = str(payload.get("fill") or "").strip()
+        if not option or not fill:
+            options = [str(option).strip() for option in placeholder.get("options", []) if str(option).strip()]
+            for candidate in sorted(options, key=len, reverse=True):
+                if normalized.lower() == candidate.lower():
+                    option = candidate
+                    fill = ""
+                    break
+                prefix = f"{candidate.lower()} "
+                if normalized.lower().startswith(prefix):
+                    option = candidate
+                    fill = normalized[len(candidate) :].strip()
+                    break
+        return {"option": option, "fill": fill}
+    return payload
+
+
+def serialize_field_value(placeholder: dict, value: str, value_payload: dict | None = None) -> str:
+    payload = normalize_value_payload(placeholder, value, value_payload)
+    input_mode = placeholder.get("input_mode")
+    if input_mode == "toggle":
+        return "Included" if payload.get("enabled") else ""
+    if input_mode == "party_list":
+        parties = payload.get("parties", [])
+        return "; ".join(str(item.get("legal_name") or "").strip() for item in parties if str(item.get("legal_name") or "").strip())
+    if input_mode == "choose_fill":
+        option = str(payload.get("option") or "").strip()
+        fill = str(payload.get("fill") or "").strip()
+        return " ".join(item for item in [option, fill] if item).strip()
+    return collapse_whitespace(value)
+
+
+def is_placeholder_value_complete(placeholder: dict, value: str, value_payload: dict | None = None) -> bool:
+    payload = normalize_value_payload(placeholder, value, value_payload)
+    normalized = serialize_field_value(placeholder, value, payload)
+    if not normalized:
+        if placeholder.get("input_mode") == "toggle":
+            return "enabled" in payload
+        if placeholder.get("input_mode") == "party_list":
+            return bool(payload.get("parties"))
+        return False
+    if placeholder.get("input_mode") == "toggle":
+        return "enabled" in payload
+    if placeholder.get("input_mode") == "party_list":
+        return bool(payload.get("parties"))
+    if placeholder.get("input_mode") != "choose_fill":
+        return True
+    options = [str(option).strip() for option in placeholder.get("options", []) if str(option).strip()]
+    for option in sorted(options, key=len, reverse=True):
+        if normalized.lower().startswith(f"{option.lower()} "):
+            return bool(normalized[len(option) :].strip())
+        if normalized.lower() == option.lower():
+            return False
+    return False
+
+
+def is_field_active(placeholder: dict, field_map: dict[str, dict]) -> bool:
+    dependencies = placeholder.get("depends_on", [])
+    if not dependencies:
+        return True
+    for dependency in dependencies:
+        field_key = str(dependency.get("field") or "").strip()
+        expected = dependency.get("equals", True)
+        dependent_field = field_map.get(field_key) or {}
+        dependent_placeholder = {
+            "input_mode": dependent_field.get("input_mode", "fill"),
+            "options": dependent_field.get("options", []),
+        }
+        payload = dependent_field.get("value_payload", {})
+        value = str(dependent_field.get("value", ""))
+        if isinstance(expected, bool):
+            actual = _bool_from_value(payload.get("enabled"))
+            if actual is None:
+                actual = _bool_from_value(value)
+            if actual is None:
+                return False
+            if actual != expected:
+                return False
+            continue
+        actual_value = serialize_field_value(dependent_placeholder, value, payload)
+        if collapse_whitespace(actual_value) != collapse_whitespace(str(expected)):
+            return False
+    return True
+
+
 def normalize_field_value(placeholder: dict, value: str) -> str:
     if not value:
-        return ""
+        return serialize_field_value(placeholder, value, {})
     value = collapse_whitespace(value)
+    if placeholder.get("input_mode") == "toggle":
+        return serialize_field_value(placeholder, value, {})
+    if placeholder.get("input_mode") == "party_list":
+        return serialize_field_value(placeholder, value, {})
+    if placeholder.get("input_mode") == "choose_fill":
+        options = [str(option).strip() for option in placeholder.get("options", []) if str(option).strip()]
+        selected_option = ""
+        remainder = value
+        for option in sorted(options, key=len, reverse=True):
+            if value.lower() == option.lower():
+                selected_option = option
+                remainder = ""
+                break
+            prefix = f"{option.lower()} "
+            if value.lower().startswith(prefix):
+                selected_option = option
+                remainder = value[len(option) :].strip()
+                break
+        if placeholder.get("kind") == "currency":
+            amount_match = re.search(r"([\d,]+(?:\.\d+)?(?:\s?(?:million|billion|m))?)", remainder, re.I)
+            normalized_amount = amount_match.group(1) if amount_match else remainder
+            if selected_option and normalized_amount:
+                return f"{selected_option} {normalized_amount}".strip()
+            if selected_option:
+                return selected_option
+        if selected_option and remainder:
+            return f"{selected_option} {remainder}".strip()
+        if selected_option:
+            return selected_option
+        return value
     kind = placeholder.get("kind")
     if kind == "date":
         for parser in ("%Y-%m-%d", "%B %d, %Y", "%b %d, %Y", "%d/%m/%Y", "%m/%d/%Y"):
@@ -61,6 +210,50 @@ def _heuristic_extract(email_text: str, placeholder: dict) -> dict:
     label = placeholder["label"].lower()
     key = placeholder["key"].lower()
     descriptor = f"{label} {key}"
+
+    if placeholder.get("input_mode") == "choose_fill":
+        options = [str(option).strip() for option in placeholder.get("options", []) if str(option).strip()]
+        option_pattern = "|".join(re.escape(option) for option in options)
+        if option_pattern and placeholder.get("kind") == "currency":
+            combined_match = re.search(
+                rf"\b({option_pattern})\b\s*([\d,]+(?:\.\d+)?(?:\s?(?:million|billion|m))?)",
+                email_text,
+                re.I,
+            )
+            if combined_match:
+                option = next(
+                    (item for item in options if item.lower() == combined_match.group(1).lower()),
+                    combined_match.group(1).upper(),
+                )
+                amount = combined_match.group(2)
+                value = normalize_field_value(placeholder, f"{option} {amount}")
+                return {
+                    "value": value,
+                    "found": True,
+                    "status": "filled",
+                    "confidence": 74,
+                    "evidence_quote": collapse_whitespace(combined_match.group(0))[:180],
+                    "notes": "Matched one configured option and one linked freeform value in the email.",
+                }
+        if option_pattern:
+            option_matches = [option for option in options if re.search(rf"\b{re.escape(option)}\b", email_text, re.I)]
+            if len(option_matches) > 1:
+                return {
+                    "value": "",
+                    "found": False,
+                    "status": "ambiguous",
+                    "confidence": 33,
+                    "evidence_quote": ", ".join(option_matches),
+                    "notes": "Multiple configured options appeared in the email for a choose-and-fill placeholder.",
+                }
+        return {
+            "value": "",
+            "found": False,
+            "status": "missing",
+            "confidence": 10,
+            "evidence_quote": "",
+            "notes": "No reliable combined choice and value were found for this choose-and-fill placeholder.",
+        }
 
     if placeholder.get("kind") == "enum":
         matches = [option for option in placeholder.get("options", []) if option.lower() in lower_email]
@@ -220,7 +413,8 @@ def _run_openai_extraction(email_text: str, placeholders: list[dict]) -> list[di
                 "content": (
                     "You extract structured template fields from inbound M&A legal emails. "
                     "Fill only when the email explicitly supports the value. "
-                    "Do not infer negotiation positions or legal conclusions."
+                    "Do not infer negotiation positions or legal conclusions. "
+                    "For choose_fill placeholders, return one combined string containing the selected option and the linked value, such as 'USD 25000000'."
                 ),
             },
             {
@@ -233,8 +427,10 @@ def _run_openai_extraction(email_text: str, placeholders: list[dict]) -> list[di
                                 "key": placeholder["key"],
                                 "label": placeholder["label"],
                                 "kind": placeholder["kind"],
+                                "input_mode": placeholder.get("input_mode", "fill"),
                                 "required": placeholder.get("required", True),
                                 "options": placeholder.get("options", []),
+                                "fill_label": placeholder.get("fill_label", ""),
                                 "extraction_hint": placeholder.get("extraction_hint", ""),
                                 "format_rule": placeholder.get("format_rule", ""),
                             }
@@ -276,21 +472,39 @@ def merge_field_results(placeholders: list[dict], existing_fields: list[dict], e
             },
         )
         if existing and existing.get("status") in {"confirmed", "manual_override"}:
+            payload = normalize_value_payload(placeholder, existing.get("value", ""), existing.get("value_payload"))
+            value = serialize_field_value(placeholder, existing.get("value", ""), payload)
             merged.append(
                 {
                     **existing,
-                    "value": normalize_field_value(placeholder, existing.get("value", "")),
-                    "found": bool(str(existing.get("value", "")).strip()),
+                    "label": placeholder.get("label", existing.get("label", "")),
+                    "description": placeholder.get("description", existing.get("description", "")),
+                    "input_mode": placeholder.get("input_mode", existing.get("input_mode", "fill")),
+                    "options": placeholder.get("options", existing.get("options", [])),
+                    "fill_label": placeholder.get("fill_label", existing.get("fill_label", "")),
+                    "value": normalize_field_value(placeholder, value),
+                    "value_payload": payload,
+                    "found": is_placeholder_value_complete(placeholder, value, payload),
                     "confidence": _clamp_confidence(existing.get("confidence", 100 if existing.get("value") else 0)),
                 }
             )
             continue
+        payload = normalize_value_payload(placeholder, extracted.get("value", ""), extracted.get("value_payload"))
+        value = serialize_field_value(placeholder, extracted.get("value", ""), payload)
         merged.append(
             {
+                **(existing or {}),
                 **extracted,
                 "key": placeholder["key"],
-                "value": normalize_field_value(placeholder, extracted.get("value", "")),
-                "found": bool(str(extracted.get("value", "")).strip()) and extracted.get("status") != "ambiguous",
+                "label": placeholder.get("label", (existing or {}).get("label", "")),
+                "description": placeholder.get("description", (existing or {}).get("description", "")),
+                "input_mode": placeholder.get("input_mode", (existing or {}).get("input_mode", "fill")),
+                "options": placeholder.get("options", (existing or {}).get("options", [])),
+                "fill_label": placeholder.get("fill_label", (existing or {}).get("fill_label", "")),
+                "value": normalize_field_value(placeholder, value),
+                "value_payload": payload,
+                "found": is_placeholder_value_complete(placeholder, value, payload)
+                and extracted.get("status") != "ambiguous",
                 "confidence": _clamp_confidence(extracted.get("confidence", 0)),
             }
         )
@@ -335,8 +549,13 @@ def build_follow_up_email(*, matter_name: str, template_name: str, placeholders:
         placeholder
         for placeholder in placeholders
         if placeholder.get("required", True)
+        and is_field_active(placeholder, field_map)
         and (
-            not str(field_map.get(placeholder["key"], {}).get("value", "")).strip()
+            not is_placeholder_value_complete(
+                placeholder,
+                str(field_map.get(placeholder["key"], {}).get("value", "")),
+                field_map.get(placeholder["key"], {}).get("value_payload"),
+            )
             or field_map.get(placeholder["key"], {}).get("status") in {"missing", "ambiguous"}
         )
     ]
@@ -362,7 +581,12 @@ def assert_finalizable(placeholders: list[dict], fields: list[dict]) -> None:
         placeholder["label"]
         for placeholder in placeholders
         if placeholder.get("required", True)
-        and not str(field_map.get(placeholder["key"], {}).get("value", "")).strip()
+        and is_field_active(placeholder, field_map)
+        and not is_placeholder_value_complete(
+            placeholder,
+            str(field_map.get(placeholder["key"], {}).get("value", "")),
+            field_map.get(placeholder["key"], {}).get("value_payload"),
+        )
     ]
     if unresolved:
         raise ValueError(

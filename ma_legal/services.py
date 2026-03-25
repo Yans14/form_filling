@@ -17,14 +17,18 @@ from .database import (
     set_follow_up_email,
     update_matter_fields,
 )
-from .docx_tools import render_template_docx
+from .docx_tools import render_template_docx, render_tracked_changes_docx
 from .extraction import (
     FIELD_STATUSES,
     _clamp_confidence,
     assert_finalizable,
     build_follow_up_email,
     extract_fields_from_email,
+    is_field_active,
+    is_placeholder_value_complete,
     normalize_field_value,
+    normalize_value_payload,
+    serialize_field_value,
 )
 from .layout_registry import get_layout_template, get_layout_template_summary, list_layout_template_summaries
 from .storage import load_blob, save_blob
@@ -42,6 +46,9 @@ def get_user_or_none(user_id: str | None) -> dict | None:
     return get_user(user_id)
 
 
+DRAFT_STATUSES = {"preview", "final", "tracked"}
+
+
 def build_initial_fields(template: dict) -> list[dict]:
     return [
         {
@@ -49,6 +56,9 @@ def build_initial_fields(template: dict) -> list[dict]:
             "label": placeholder["label"],
             "description": placeholder.get("description", ""),
             "input_mode": placeholder.get("input_mode", "fill"),
+            "options": placeholder.get("options", []),
+            "fill_label": placeholder.get("fill_label", ""),
+            "value_payload": normalize_value_payload(placeholder, "", placeholder.get("value_payload")),
             "value": "",
             "found": False,
             "status": "missing",
@@ -61,11 +71,17 @@ def build_initial_fields(template: dict) -> list[dict]:
 
 
 def summarize_matter(matter: dict, template: dict | None, history: list[dict]) -> dict:
+    placeholder_map = {placeholder["key"]: placeholder for placeholder in template["placeholders"]} if template else {}
+    field_map = {field["key"]: field for field in matter["current_fields"]}
     unresolved_count = len(
         [
             field
             for field in matter["current_fields"]
-            if field.get("status") in {"missing", "ambiguous"} or not field.get("found")
+            if (
+                placeholder_map.get(field["key"])
+                and is_field_active(placeholder_map[field["key"]], field_map)
+                and (field.get("status") in {"missing", "ambiguous"} or not field.get("found"))
+            )
         ]
     )
     last_history = history[-1] if history else None
@@ -120,7 +136,7 @@ def create_matter_workspace(*, user: dict, name: str, template_version_id: str, 
     ensure_role(user, "lawyer")
     template = get_layout_template(template_version_id)
     if not template:
-        raise ValueError("Select a valid template from the layout folder.")
+        raise ValueError("Select an approved template from the layout folder.")
 
     source_email_blob_id = save_blob(
         data=source_email.encode("utf-8"),
@@ -235,6 +251,9 @@ def save_matter_fields(*, user: dict, matter_id: str, submitted_fields: list[dic
                 "label": placeholder["label"],
                 "description": placeholder.get("description", ""),
                 "input_mode": placeholder.get("input_mode", "fill"),
+                "options": placeholder.get("options", []),
+                "fill_label": placeholder.get("fill_label", ""),
+                "value_payload": normalize_value_payload(placeholder, "", placeholder.get("value_payload")),
                 "value": "",
                 "found": False,
                 "status": "missing",
@@ -244,16 +263,17 @@ def save_matter_fields(*, user: dict, matter_id: str, submitted_fields: list[dic
             },
         )
         incoming = submitted_map.get(placeholder["key"], previous)
-        value = normalize_field_value(placeholder, str(incoming.get("value", "")))
+        payload = normalize_value_payload(placeholder, str(incoming.get("value", "")), incoming.get("value_payload"))
+        value = normalize_field_value(placeholder, serialize_field_value(placeholder, str(incoming.get("value", "")), payload))
         status = str(incoming.get("status", previous.get("status", "missing")))
         if status not in FIELD_STATUSES:
             status = previous.get("status", "missing")
         evidence = str(incoming.get("evidence_quote", previous.get("evidence_quote", ""))).strip()
         notes = str(incoming.get("notes", previous.get("notes", ""))).strip()
-        if not value:
+        if not is_placeholder_value_complete(placeholder, value, payload):
             status = "missing"
         manually_changed = value != str(previous.get("value", "")) or status in {"confirmed", "manual_override"}
-        if not value:
+        if not is_placeholder_value_complete(placeholder, value, payload):
             confidence = 0
         elif manually_changed:
             confidence = 100
@@ -265,8 +285,11 @@ def save_matter_fields(*, user: dict, matter_id: str, submitted_fields: list[dic
             "label": placeholder["label"],
             "description": placeholder.get("description", ""),
             "input_mode": placeholder.get("input_mode", "fill"),
+            "options": placeholder.get("options", []),
+            "fill_label": placeholder.get("fill_label", ""),
+            "value_payload": payload,
             "value": value,
-            "found": bool(value) and status != "ambiguous",
+            "found": is_placeholder_value_complete(placeholder, value, payload) and status != "ambiguous",
             "status": status,
             "confidence": confidence,
             "evidence_quote": evidence,
@@ -335,6 +358,8 @@ def generate_follow_up_for_matter(*, user: dict, matter_id: str) -> dict:
 
 def generate_draft_for_matter(*, user: dict, matter_id: str, status: str) -> dict:
     ensure_role(user, "lawyer")
+    if status not in DRAFT_STATUSES:
+        raise ValueError("Draft status must be one of: preview, final, tracked.")
     matter = get_matter(matter_id)
     if not matter:
         raise ValueError("Matter not found.")
@@ -347,12 +372,21 @@ def generate_draft_for_matter(*, user: dict, matter_id: str, status: str) -> dic
     if status == "final":
         assert_finalizable(template["placeholders"], matter["current_fields"])
 
-    draft_buffer = render_template_docx(
-        template_path.read_bytes(),
-        template["placeholders"],
-        matter["current_fields"],
-        unresolved_marker="[MISSING]" if status == "preview" else "[BLOCKED]",
-    )
+    template_bytes = template_path.read_bytes()
+    if status == "tracked":
+        draft_buffer = render_tracked_changes_docx(
+            template_bytes,
+            template["placeholders"],
+            matter["current_fields"],
+            revision_author=str(user.get("name") or "").strip() or "M&A Assistant",
+        )
+    else:
+        draft_buffer = render_template_docx(
+            template_bytes,
+            template["placeholders"],
+            matter["current_fields"],
+            unresolved_marker="[MISSING]" if status == "preview" else "[BLOCKED]",
+        )
     filename = f"{matter['name'].replace(' ', '-').lower()}-{status}.docx"
     draft_blob_id = save_blob(
         data=draft_buffer,
@@ -369,19 +403,39 @@ def generate_draft_for_matter(*, user: dict, matter_id: str, status: str) -> dic
         filename=filename,
         created_by=user["id"],
     )
+    history_kind = {
+        "preview": "draft_generated",
+        "final": "final_export",
+        "tracked": "tracked_changes_generated",
+    }[status]
+    history_title = {
+        "preview": "Preview draft generated",
+        "final": "Final export generated",
+        "tracked": "Tracked changes export generated",
+    }[status]
+    history_body = (
+        f"Generated **{filename}** with Word tracked changes."
+        if status == "tracked"
+        else f"Generated **{filename}**."
+    )
+    audit_event = {
+        "preview": "draft_generated",
+        "final": "final_export",
+        "tracked": "tracked_export_generated",
+    }[status]
     add_matter_history(
         matter_id=matter_id,
         role="assistant",
-        kind="final_export" if status == "final" else "draft_generated",
-        title="Final export generated" if status == "final" else "Preview draft generated",
-        body_markdown=f"Generated **{filename}**.",
+        kind=history_kind,
+        title=history_title,
+        body_markdown=history_body,
         payload={"draft_id": draft_id, "status": status, "filename": filename},
     )
     append_audit(
         actor_id=user["id"],
         entity_type="matter",
         entity_id=matter_id,
-        event_type="final_export" if status == "final" else "draft_generated",
+        event_type=audit_event,
         metadata={"matter_id": matter_id, "draft_id": draft_id},
     )
     detail = get_matter_detail_payload(matter_id)

@@ -1,5 +1,6 @@
 import type {
   CreateMatterPayload,
+  DraftStatus,
   DownloadArtifact,
   FieldResult,
   LayoutTemplateSummary,
@@ -105,6 +106,21 @@ export const api = {
   getLayoutTemplate(templateId: string): Promise<{ template: LayoutTemplateSummary }> {
     return requestJson(`/api/layout/templates/${templateId}`);
   },
+  updateLayoutTemplateSchema(
+    templateId: string,
+    payload: Partial<LayoutTemplateSummary>,
+  ): Promise<{ template: LayoutTemplateSummary }> {
+    return requestJson(`/api/layout/templates/${templateId}/schema`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+  approveLayoutTemplate(templateId: string): Promise<{ template: LayoutTemplateSummary }> {
+    return requestJson(`/api/layout/templates/${templateId}/approve`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
   listMatters(): Promise<{ matters: MatterSummary[] }> {
     return requestJson("/api/matters");
   },
@@ -129,7 +145,7 @@ export const api = {
       body: JSON.stringify({ fields }),
     });
   },
-  generateDraft(matterId: string, status: "preview" | "final"): Promise<MatterDetailResponse> {
+  generateDraft(matterId: string, status: DraftStatus): Promise<MatterDetailResponse> {
     return requestJson(`/api/matters/${matterId}/drafts`, {
       method: "POST",
       body: JSON.stringify({ status }),

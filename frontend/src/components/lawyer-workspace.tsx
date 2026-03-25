@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useState } from "react";
 
 import type {
   CreateMatterPayload,
+  DraftStatus,
   FieldResult,
   LayoutTemplateSummary,
   MatterDetailResponse,
@@ -20,6 +21,7 @@ import {
 import { ConversationPanel } from "./conversation-panel";
 import { DocumentsPanel } from "./documents-panel";
 import { FieldEditorPanel } from "./field-editor-panel";
+import { GroupedFieldsPanel } from "./grouped-fields-panel";
 import { PlaceholderRail, type PlaceholderFilter } from "./placeholder-rail";
 import { Button, InfoBanner, TabBar } from "./ui";
 
@@ -39,7 +41,7 @@ interface LawyerWorkspaceProps {
   onLogout: () => Promise<void>;
   onExtract: () => Promise<void>;
   onGenerateFollowUp: () => Promise<void>;
-  onGenerateDraft: (status: "preview" | "final") => Promise<void>;
+  onGenerateDraft: (status: DraftStatus) => Promise<void>;
   onDownloadDraft: (blobId: string) => Promise<void>;
 }
 
@@ -60,7 +62,9 @@ export function LawyerWorkspace({
   onGenerateDraft,
   onDownloadDraft,
 }: LawyerWorkspaceProps) {
-  const readyTemplates = templates.filter((template) => template.schema_status === "ready");
+  const readyTemplates = templates.filter(
+    (template) => template.schema_status === "ready" && ["approved", "approved_legacy"].includes(template.review_status ?? ""),
+  );
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [tab, setTab] = useState<WorkspaceTab>("conversation");
@@ -81,7 +85,7 @@ export function LawyerWorkspace({
   useEffect(() => {
     setFieldDrafts(detail?.fields ?? []);
     const unresolved = detail?.fields.find((field) => field.status === "missing" || field.status === "ambiguous");
-    setSelectedPlaceholderKey(unresolved?.key ?? detail?.template?.placeholders[0]?.key);
+    setSelectedPlaceholderKey(unresolved?.key ?? detail?.template?.fields?.[0]?.key ?? detail?.template?.placeholders[0]?.key);
   }, [detail?.matter.id, detail?.summary.updated_at]);
 
   const filteredMatters = filterMatters(matters, deferredSearch);
@@ -92,9 +96,9 @@ export function LawyerWorkspace({
       }
     : undefined;
   const checklist = buildPlaceholderChecklist(activeDetail);
-  const selectedPlaceholder = activeDetail?.template?.placeholders.find(
-    (placeholder) => placeholder.key === selectedPlaceholderKey,
-  );
+  const selectedPlaceholder = (
+    activeDetail?.template?.fields?.length ? activeDetail?.template?.fields : activeDetail?.template?.placeholders
+  )?.find((placeholder) => placeholder.key === selectedPlaceholderKey);
   const selectedField = fieldDrafts.find((field) => field.key === selectedPlaceholderKey);
   const summary = activeDetail?.summary;
 
@@ -300,10 +304,12 @@ export function LawyerWorkspace({
 
           {detail && tab === "conversation" && <ConversationPanel history={detail.history} />}
           {detail && tab === "fields" && (
-            <FieldEditorPanel
-              placeholder={selectedPlaceholder}
-              field={selectedField}
+            <GroupedFieldsPanel
+              template={detail.template!}
+              fields={fieldDrafts}
+              selectedKey={selectedPlaceholderKey}
               saving={pendingAction === "save-field"}
+              onSelect={setSelectedPlaceholderKey}
               onSave={handleSaveField}
             />
           )}

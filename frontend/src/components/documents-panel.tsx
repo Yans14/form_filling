@@ -1,14 +1,18 @@
 import { Button } from "./ui";
 import { formatDateTime } from "../lib/utils";
-import type { MatterDetailResponse } from "../lib/types";
+import type { DraftStatus, MatterDetailResponse } from "../lib/types";
 
 interface DocumentsPanelProps {
   detail: MatterDetailResponse;
   pendingAction?: string | null;
   onExtract: () => void;
   onGenerateFollowUp: () => void;
-  onGenerateDraft: (status: "preview" | "final") => void;
+  onGenerateDraft: (status: DraftStatus) => void;
   onDownloadDraft: (blobId: string) => void;
+}
+
+function draftStatusLabel(status: DraftStatus): string {
+  return status === "tracked" ? "tracked changes" : status;
 }
 
 export function DocumentsPanel({
@@ -23,7 +27,7 @@ export function DocumentsPanel({
     <div className="space-y-5">
       <div className="panel-card px-6 py-6">
         <p className="section-label">Matter Actions</p>
-        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
           <Button busy={pendingAction === "extract"} onClick={onExtract}>
             Run extraction
           </Button>
@@ -32,6 +36,9 @@ export function DocumentsPanel({
           </Button>
           <Button busy={pendingAction === "preview"} onClick={() => onGenerateDraft("preview")} variant="secondary">
             Generate preview
+          </Button>
+          <Button busy={pendingAction === "tracked"} onClick={() => onGenerateDraft("tracked")} variant="secondary">
+            Generate tracked changes
           </Button>
           <Button busy={pendingAction === "final"} onClick={() => onGenerateDraft("final")}>
             Generate final
@@ -77,7 +84,7 @@ export function DocumentsPanel({
               <div>
                 <p className="font-semibold text-ink-950">{draft.filename}</p>
                 <p className="mt-1 text-sm text-ink-700">
-                  {draft.status} · {formatDateTime(draft.created_at)}
+                  {draftStatusLabel(draft.status)} · {formatDateTime(draft.created_at)}
                 </p>
               </div>
               <Button variant="secondary" onClick={() => onDownloadDraft(draft.docx_blob_id)}>
@@ -87,7 +94,7 @@ export function DocumentsPanel({
           ))}
           {!detail.drafts.length && (
             <div className="rounded-3xl border border-dashed border-ink-900/10 bg-white/60 px-5 py-8 text-center text-sm text-ink-700">
-              No preview or final drafts have been generated yet.
+              No preview, tracked, or final drafts have been generated yet.
             </div>
           )}
         </div>

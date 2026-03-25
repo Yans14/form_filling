@@ -125,6 +125,21 @@ def _parse_date_value(value: str) -> date | None:
     return None
 
 
+def _parse_choose_fill_value(placeholder: dict, value: str) -> tuple[str, str]:
+    normalized = str(value or "").strip()
+    for option in sorted([str(item).strip() for item in placeholder.get("options", []) if str(item).strip()], key=len, reverse=True):
+        if normalized.lower() == option.lower():
+            return option, ""
+        prefix = f"{option.lower()} "
+        if normalized.lower().startswith(prefix):
+            return option, normalized[len(option) :].strip()
+    return "", normalized
+
+
+def _build_choose_fill_value(option: str, fill_value: str) -> str:
+    return " ".join(part for part in [option.strip(), fill_value.strip()] if part).strip()
+
+
 def _format_matter_choice(matter: dict) -> str:
     return f"{matter['name']} · {matter['template_name']} · {matter['updated_at'][:10]}"
 
@@ -255,6 +270,24 @@ def _render_field_editor(detail: dict, client: LegalServiceClient) -> None:
                     index=options.index(current_value) if current_value in options else 0,
                     key=f"value::{widget_prefix}",
                 )
+            elif placeholder.get("input_mode") == "choose_fill":
+                current_option, current_fill = _parse_choose_fill_value(placeholder, str(field.get("value", "")))
+                select_col, fill_col = st.columns([2, 3])
+                options = [""] + list(placeholder.get("options", []))
+                if current_option and current_option not in options:
+                    options.append(current_option)
+                selected_option = select_col.selectbox(
+                    "Choice",
+                    options,
+                    index=options.index(current_option) if current_option in options else 0,
+                    key=f"choice::{widget_prefix}",
+                )
+                fill_value = fill_col.text_input(
+                    placeholder.get("fill_label") or "Value",
+                    value=current_fill,
+                    key=f"fill::{widget_prefix}",
+                )
+                value = _build_choose_fill_value(selected_option, fill_value)
             elif placeholder.get("kind") == "date":
                 current_date = _parse_date_value(str(field.get("value", "")))
                 selected_date = st.date_input(
@@ -311,7 +344,7 @@ def _render_field_editor(detail: dict, client: LegalServiceClient) -> None:
 
 
 def _render_documents(detail: dict, client: LegalServiceClient) -> None:
-    action_left, action_mid, action_right, action_four = st.columns(4)
+    action_left, action_mid, action_right, action_four, action_five = st.columns(5)
     if action_left.button("Run extraction", width="stretch"):
         client.extract_matter(detail["matter"]["id"])
         st.rerun()
@@ -321,7 +354,10 @@ def _render_documents(detail: dict, client: LegalServiceClient) -> None:
     if action_right.button("Generate preview", width="stretch"):
         client.generate_draft(detail["matter"]["id"], "preview")
         st.rerun()
-    if action_four.button("Generate final", width="stretch"):
+    if action_four.button("Generate tracked changes", width="stretch"):
+        client.generate_draft(detail["matter"]["id"], "tracked")
+        st.rerun()
+    if action_five.button("Generate final", width="stretch"):
         client.generate_draft(detail["matter"]["id"], "final")
         st.rerun()
 
@@ -335,7 +371,8 @@ def _render_documents(detail: dict, client: LegalServiceClient) -> None:
     for draft in detail["drafts"]:
         with st.container(border=True):
             st.markdown(f"**{draft['filename']}**")
-            st.caption(f"{draft['status']} · {draft['created_at']}")
+            label = "tracked changes" if draft["status"] == "tracked" else draft["status"]
+            st.caption(f"{label} · {draft['created_at']}")
             artifact = client.download_blob(draft["docx_blob_id"])
             st.download_button(
                 "Download draft",

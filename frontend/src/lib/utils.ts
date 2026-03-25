@@ -69,7 +69,8 @@ export function buildPlaceholderChecklist(detail?: MatterDetailResponse): Placeh
     return [];
   }
   const fieldMap = new Map(detail.fields.map((field) => [field.key, field]));
-  return detail.template.placeholders.map((placeholder) =>
+  const placeholders = detail.template.fields?.length ? detail.template.fields : detail.template.placeholders;
+  return placeholders.map((placeholder) =>
     classifyPlaceholderCheck(placeholder, fieldMap.get(placeholder.key)),
   );
 }
@@ -147,6 +148,15 @@ export function shortPath(path: string): string {
 export function templateStatusLabel(template?: LayoutTemplateSummary | null): string {
   if (!template) {
     return "Unavailable";
+  }
+  if (template.review_status === "approved") {
+    return "Approved";
+  }
+  if (template.review_status === "approved_legacy") {
+    return "Approved (legacy)";
+  }
+  if (template.review_status === "draft_detected") {
+    return "Review required";
   }
   if (template.schema_status === "ready") {
     return "Ready";

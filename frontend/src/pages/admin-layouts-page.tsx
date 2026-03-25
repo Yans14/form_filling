@@ -59,6 +59,34 @@ export function AdminLayoutsPage() {
     }
   }
 
+  async function handleSaveSchema(templateId: string, payload: Record<string, unknown>) {
+    setPendingAction("save-schema");
+    setActionError(null);
+    try {
+      await api.updateLayoutTemplateSchema(templateId, payload);
+      await queryClient.invalidateQueries({ queryKey: ["layout-templates"] });
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : "Could not save the reviewed schema.");
+      throw caught;
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  async function handleApproveSchema(templateId: string) {
+    setPendingAction("approve-schema");
+    setActionError(null);
+    try {
+      await api.approveLayoutTemplate(templateId);
+      await queryClient.invalidateQueries({ queryKey: ["layout-templates"] });
+    } catch (caught) {
+      setActionError(caught instanceof Error ? caught.message : "Could not approve the schema.");
+      throw caught;
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
   return (
     <AdminLayoutWorkspace
       user={sessionQuery.data}
@@ -67,6 +95,8 @@ export function AdminLayoutsPage() {
       error={actionError}
       onLogout={handleLogout}
       onDownloadArtifact={handleDownloadArtifact}
+      onSaveSchema={handleSaveSchema}
+      onApproveSchema={handleApproveSchema}
     />
   );
 }

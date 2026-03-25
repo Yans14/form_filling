@@ -24,12 +24,14 @@ from ma_legal.database import (
 )
 from ma_legal.docx_tools import inspect_template_docx
 from ma_legal.layout_registry import (
+    approve_layout_template,
     ensure_layout_schemas,
     get_layout_template,
     get_layout_template_summary,
     layout_status,
     list_layout_template_summaries,
     list_layout_templates,
+    save_layout_template_schema,
 )
 from ma_legal.services import (
     create_matter_workspace,
@@ -544,6 +546,24 @@ def api_layout_template_detail(request: Request, template_id: str) -> dict:
     if not template:
         raise HTTPException(status_code=404, detail="Template not found.")
     return {"template": template}
+
+
+@app.patch("/api/layout/templates/{template_id}/schema")
+def api_save_layout_template_schema(request: Request, template_id: str, payload: dict = Body(...)) -> dict:
+    _api_role(request, "admin")
+    try:
+        return {"template": save_layout_template_schema(template_id, payload)}
+    except Exception as exc:
+        raise _translate_error(exc) from exc
+
+
+@app.post("/api/layout/templates/{template_id}/approve")
+def api_approve_layout_template(request: Request, template_id: str) -> dict:
+    _api_role(request, "admin")
+    try:
+        return {"template": approve_layout_template(template_id)}
+    except Exception as exc:
+        raise _translate_error(exc) from exc
 
 
 @app.get("/api/matters")

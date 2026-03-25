@@ -6,7 +6,7 @@ import { LawyerWorkspace } from "../components/lawyer-workspace";
 import { LoadingState } from "../components/ui";
 import { api } from "../lib/api";
 import { triggerDownload } from "../lib/download";
-import type { FieldResult } from "../lib/types";
+import type { DraftStatus, FieldResult } from "../lib/types";
 
 export function LawyerWorkspacePage() {
   const navigate = useNavigate();
@@ -143,7 +143,9 @@ export function LawyerWorkspacePage() {
       onLogout={handleLogout}
       onExtract={() => handleServerAction("extract", () => api.extractMatter(params.matterId!))}
       onGenerateFollowUp={() => handleServerAction("follow-up", () => api.generateFollowUp(params.matterId!))}
-      onGenerateDraft={(status) => handleServerAction(status, () => api.generateDraft(params.matterId!, status))}
+      onGenerateDraft={(status: DraftStatus) =>
+        handleServerAction(status, () => api.generateDraft(params.matterId!, status))
+      }
       onDownloadDraft={handleDownloadDraft}
     />
   );
